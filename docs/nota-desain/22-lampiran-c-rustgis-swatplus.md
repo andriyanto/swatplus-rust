@@ -1,6 +1,6 @@
 ## Lampiran C  RustGIS-SwatPlus: model SWAT+ di GIS dan asisten AI
 
-Lampiran ini mencatat pekerjaan di repositori `andriyanto/rustgis-swatplus` (RustGIS-SwatPlus), turunan RustGIS (`opengeos/RustGIS`) berlisensi Apache-2.0, fungsi demi fungsi seperti bab-bab sebelumnya. Isinya butir A1 dan F1(e) di `docs/roadmap.md`: model SWAT+ dibuka, disunting, dijalankan, dan hasilnya dibaca lewat perintah RustGIS dan asisten AI-nya. Lampiran ini diperbarui setiap kali satu langkah selesai; C.7 mencatat urutan langkahnya.
+Lampiran ini mencatat pekerjaan di repositori `andriyanto/rustgis-swatplus` (RustGIS-SwatPlus), turunan RustGIS (`opengeos/RustGIS`) berlisensi Apache-2.0, fungsi demi fungsi seperti bab-bab sebelumnya. Isinya butir A1 dan F1(e) di `docs/roadmap.md`: model SWAT+ dibuka, disunting, dijalankan, dan hasilnya dibaca lewat perintah RustGIS dan asisten AI-nya. Lampiran ini diperbarui setiap kali satu langkah selesai; C.8 mencatat urutan langkahnya.
 
 ### C.1  Kedudukan terhadap engine
 
@@ -215,15 +215,38 @@ Kedua perintah dikerjakan di latar, seperti pembacaan tabel lainnya. Salinan lap
 - Pengerjaan di latar yang mendarat dan berhenti saat Batal.
 - Hidrograf contoh tiga tahun dirender dengan Chromium dan diperiksa secara visual. Pemeriksaan itu menemukan subjudul yang menabrak legenda; sudah diperbaiki.
 
+### C.7  A1.3: skill asisten untuk menjalankan, membaca, dan mendiagnosis run
+
+Asisten AI di RustGIS memilih skill dari nama dan deskripsinya, lalu memuat isinya bila perlu (`load_skill`). Skill bawaan diuji oleh `built_in_skills_name_only_real_commands_tools_and_parameters`: setiap perintah, parameter, atau halaman dokumentasi yang ditulis di antara tanda petik balik harus benar-benar ada. Karena itu, nama SWAT+ (nama berkas, kolom, baris *print.prt*) ditulis miring atau polos, sedangkan tanda petik balik hanya untuk perintah RustGIS dan kuncinya.
+
+| Skill | Isi |
+| --- | --- |
+| `swat-run-results` (baru) | Delapan langkah, dari engine sampai grafik: memeriksa dan memasang engine; *print.prt* (baris objek, kolom harian sampai rerata tahunan, `nyskip`, cara menyalakan tabel dengan `swat.set`, dan bahaya baris yang terbaca menurut posisi); `swat.run` (dan kapan `fixSwat` dipakai); membaca tabel beserta satuannya (debit `channel_sd` dalam m³/s, tabel `*_wb` dalam mm); `swat.balance` yang dinilai terhadap pengetahuan tentang DAS itu, bukan terhadap rentang baku; `swat.compare`; `swat.map` (mencocokkan `field` lapisan QSWAT+ dengan `gis_id`); `swat.chart` |
+| `swat-diagnose` (baru) | Memuat pengamatan; memilih saluran di pos ukur; membedakan periode kalibrasi dan validasi; membaca angka (tanda PBIAS di sini berlawanan dengan Moriasi; KGE dipecah menjadi beta = volume, alpha = variabilitas, r = waktu; NSE peka terhadap puncak); keterbatasan TMA (lengkung yang disesuaikan tidak melihat volume; volume hanya dari pengukuran debit atau neraca air); parameter yang lazim diubah untuk tiap gejala (Arnold dkk., 2012): ESCO/EPCO dan RCHG_DP untuk volume, CN2, PERCO, dan SURLAG untuk puncak dan aliran dasar, ALPHA_BF, FLO_MIN, dan REVAP untuk resesi; padanan nama *cal_parms.cal* dengan kolom berkas (alpha = ALPHA_BF, deep_seep = RCHG_DP, revap_co = REVAP, canmx = CAN_MAX); mengubah satu kelompok parameter tiap kali, mencatat setiap run, dan melaporkan periode validasi |
+| `swat-model`, `swat-edit` | Salah ketik "the swat commands commands", sisa penggantian teks sewaktu penggabungan, diperbaiki |
+
+**Temuan: baris *print.prt* yang terbaca sebagai objek lain.** Sewaktu memeriksa langkah-langkah skill dengan engine sungguhan, menyalakan `channel_sd` harian pada Osu_1hru ternyata menghasilkan `aquifer_day`, bukan `channel_sd_day`. Penyebabnya perilaku SWAT+ sendiri (`basin_print_codes_read`), yang ditiru engine secara setia (`crates/swat-io/src/print.rs`). Bila bendera kedua pada baris `csvout` (`dbout` pada berkas lama, `use_obj_lbls` pada berkas baru) bernilai `n`, baris objek dibaca menurut posisi dalam urutan SWAT+, apa pun namanya. Berkas SWAT+ Editor 2.2 milik Osu punya baris `hru_cb` yang tidak ada dalam urutan itu, sehingga setiap baris sesudahnya mendapat bendera objek berikutnya. Dengan bendera itu diubah ke `y`, baris dibaca menurut namanya: `channel_sd_day` tercetak, dan neraca air tetap sama (ET 382,984 mm). Proyek Batanghari dan Pessel (SWAT+ Editor 4.1) memakai `use_obj_lbls y` dan tidak punya baris `hru_cb`, jadi tidak terdampak.
+
+Agar kesalahan ini tidak terulang tanpa disadari, `swat.check` kini melaporkannya (`print_rows_out_of_order`):
+
+| Fungsi | Isi |
+| --- | --- |
+| `PRINT_ORDER` | Urutan 52 baris yang dibaca SWAT+ (revisi 60.5.4, sama dengan engine) bila tidak memakai nama |
+| `print_order` | Bila bendera label bernilai `n` dan nama baris menyimpang dari urutan itu, laporannya berisi baris pertama yang menyimpang, objek yang seharusnya ada di posisi itu, setiap baris yang mencetak sesuatu tetapi terbaca sebagai objek lain, dan cara memperbaikinya. `ok` menjadi `false` |
+
+Ujinya memakai *print.prt* bergaya Editor 2.x dengan baris `hru_cb`: baris itu sendiri terbaca sebagai `hru-lte_wb`, dan `channel_sd` terbaca sebagai `aquifer`. Dengan bendera `y`, tidak ada laporan. Panduan pengguna RustGIS (bagian *What a run prints*) dan tabel skill di `docs/user-guide/assistant.md` ikut diperbarui.
+
+Uji ujung ke ujung dengan engine sungguhan pada Osu_1hru melewati semua langkah skill: bendera label diubah ke `y`, `channel_sd` dinyalakan untuk keluaran harian, model dijalankan, tabel dibaca, pengamatan dibuat dari run itu sendiri (setiap hari ketiga, 10 % lebih tinggi), lalu `swat.metrics` dan `swat.chart` dijalankan. Hasilnya PBIAS −9,09 %, beta 0,909, r 1, dan hidrograf tertulis di folder `charts` run itu. Ini juga pengujian pertama `swat.metrics` dan `swat.chart` dengan keluaran harian engine sungguhan.
+
 #### Langkah berikutnya
 
 | Langkah | Isi |
 | --- | --- |
-| A1.3 skill | `swat-run-results`, `swat-diagnose`; dokumentasi swatplus-rust untuk pencarian asisten |
 | A1.1 tahap ketiga | Modul WASM engine untuk browser |
 | Panel hidrograf | Grafik garis di dalam aplikasi (zoom, nilai saat kursor di atasnya), bila berkas SVG tidak lagi cukup |
+| Data TMA | Begitu data TMA dari Dinas SDA-BK/BWS tersedia: `swat.observed` dengan `"kind": "stage"`, lalu `swat.metrics` dan `swat-diagnose` pada Batanghari dan Pessel |
 
-### C.7  Catatan langkah kerja
+### C.8  Catatan langkah kerja
 
 | Tanggal | Langkah | Hasil dan tempatnya |
 | --- | --- | --- |
@@ -235,3 +258,4 @@ Kedua perintah dikerjakan di latar, seperti pembacaan tabel lainnya. Salinan lap
 | 25 November 2026 | A1.2 keluaran: pembaca tabel teks dan Parquet baris demi baris (`rustgis_swat_run::output`), perintah `swat.output.list`, `swat.output.read`, `swat.balance`, `swat.compare` (dua yang membaca tabel panjang dikerjakan di latar); koreksi A1.1: `input` run yang disunting kini berisi seluruh berkas proyek (C.6) | rustgis-swatplus PR #13 |
 | 25 November 2026 | A1.2 pengamatan: statistik NSE, KGE, PBIAS, RSR, Spearman dan lengkung debit (`rustgis_swat_run::metrics`, dicocokkan dengan `swatcal`), perintah `swat.observed` (CSV debit atau TMA, rerata harian) dan `swat.metrics` (di latar; TMA lewat lengkung yang disesuaikan atau diberikan) (C.6) | rustgis-swatplus PR #14 |
 | 26 November 2026 | A1.2 peta dan grafik: `swat.map` (lapisan baru berisi angka run per objek, simbologi bergradasi) dan `swat.chart` (hidrograf SVG dan deret CSV, dengan pengamatan dan statistiknya); `swat.metrics` dipecah menjadi `read_series` dan `judge` yang dipakai bersama (C.6) | rustgis-swatplus PR #15 |
+| 18 Desember 2026 | A1.3: skill `swat-run-results` dan `swat-diagnose`; `swat.check` melaporkan baris *print.prt* yang terbaca sebagai objek lain (ditemukan pada Osu_1hru); salah ketik di `swat-model` dan `swat-edit` (C.7) | rustgis-swatplus PR #16 |
