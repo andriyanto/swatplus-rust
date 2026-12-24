@@ -466,7 +466,9 @@ sebagai perintah. Kedua crate itu tidak ada di repo asli `opengeos/RustGIS`.
    `swat_wasm.wasm` di browser (`docs/runner.md`), pada versi rilis yang dikunci. Kode engine
    (LGPL-2.1) tidak digabung ke dalam program RustGIS-SwatPlus (Apache-2.0). Run berjalan di
    latar, dengan kemajuan dari baris JSON dan pembatalan dengan menghentikan prosesnya.
-   (Dikoreksi 24 November 2026; sebelumnya "engine sebagai pustaka".)
+   (Dikoreksi 24 November 2026; sebelumnya "engine sebagai pustaka".) Status: desktop selesai
+   (rustgis-swatplus PR #11, #12); browser selesai, dengan modul di Web Worker dan proyek dibuka
+   dari ZIP (PR #17). Perintah keluaran di browser menyusul (Lampiran C, C.8).
 3. **A1.2 Perintah `swat.*`:**
 
    | Kelompok | Perintah | Isi |

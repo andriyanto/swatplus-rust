@@ -52,7 +52,7 @@ Persamaan ditulis dalam notasi matematika, bukan salinan kode Fortran. SWAT+ ber
 - Bab 3 sampai 16 mengikuti crate dan modul, dari model data, pembaca input, loop simulasi, proses di HRU, routing, sampai keluaran dan program.
 - Setiap fungsi punya entri sendiri: lokasi, padanan SWAT+, tujuan, masukan dan keluaran, cara kerja, dan catatan. Fungsi kecil dikumpulkan dalam tabel.
 - Bab 17 merangkum validasi, katalog kebiasaan SWAT+, koreksi `--fix-swat`, dan fitur yang ditolak.
-- Glosarium dan daftar pustaka ada di akhir. Lampiran A membahas data hujan satelit GSMaP; Lampiran B jalur M (kalibrasi, mode paralel, studi spin-up) dan catatan langkah kerja (B.8); Lampiran C pekerjaan di RustGIS-SwatPlus (model SWAT+ di GIS dan asisten AI), dengan catatan langkah kerja C.8.
+- Glosarium dan daftar pustaka ada di akhir. Lampiran A membahas data hujan satelit GSMaP; Lampiran B jalur M (kalibrasi, mode paralel, studi spin-up) dan catatan langkah kerja (B.8); Lampiran C pekerjaan di RustGIS-SwatPlus (model SWAT+ di GIS dan asisten AI), dengan catatan langkah kerja C.9.
 
 ## Bab 2  Arsitektur dan prinsip desain
 
@@ -12264,7 +12264,7 @@ Kedua proyek memakai akuifer bawaan editor. Akuifer dangkal (Batanghari 42, Pess
 
 ## Lampiran C  RustGIS-SwatPlus: model SWAT+ di GIS dan asisten AI
 
-Lampiran ini mencatat pekerjaan di repositori `andriyanto/rustgis-swatplus` (RustGIS-SwatPlus), turunan RustGIS (`opengeos/RustGIS`) berlisensi Apache-2.0, fungsi demi fungsi seperti bab-bab sebelumnya. Isinya butir A1 dan F1(e) di `docs/roadmap.md`: model SWAT+ dibuka, disunting, dijalankan, dan hasilnya dibaca lewat perintah RustGIS dan asisten AI-nya. Lampiran ini diperbarui setiap kali satu langkah selesai; C.8 mencatat urutan langkahnya.
+Lampiran ini mencatat pekerjaan di repositori `andriyanto/rustgis-swatplus` (RustGIS-SwatPlus), turunan RustGIS (`opengeos/RustGIS`) berlisensi Apache-2.0, fungsi demi fungsi seperti bab-bab sebelumnya. Isinya butir A1 dan F1(e) di `docs/roadmap.md`: model SWAT+ dibuka, disunting, dijalankan, dan hasilnya dibaca lewat perintah RustGIS dan asisten AI-nya. Lampiran ini diperbarui setiap kali satu langkah selesai; C.9 mencatat urutan langkahnya.
 
 ### C.1  Kedudukan terhadap engine
 
@@ -12506,11 +12506,81 @@ Uji ujung ke ujung dengan engine sungguhan pada Osu_1hru melewati semua langkah 
 
 | Langkah | Isi |
 | --- | --- |
-| A1.1 tahap ketiga | Modul WASM engine untuk browser |
+| A1.1 tahap ketiga | Modul WASM engine untuk browser (selesai, C.8) |
 | Panel hidrograf | Grafik garis di dalam aplikasi (zoom, nilai saat kursor di atasnya), bila berkas SVG tidak lagi cukup |
 | Data TMA | Begitu data TMA dari Dinas SDA-BK/BWS tersedia: `swat.observed` dengan `"kind": "stage"`, lalu `swat.metrics` dan `swat-diagnose` pada Batanghari dan Pessel |
 
-### C.8  Catatan langkah kerja
+### C.8  A1.1 tahap ketiga: model dijalankan di browser
+
+Aplikasi web RustGIS-SwatPlus kini bisa membuka dan menjalankan proyek SWAT+ tanpa memasang apa pun. Engine yang dipakai adalah modul WebAssembly `swat_wasm.wasm` dari rilis swatplus-rust yang dipatok (1.2.0, Bab 15–16 dan `docs/runner.md`). Sesuai K11, modul itu diterbitkan di samping aplikasi lalu dimuat dan dijalankan oleh halaman saat run dimulai. Modul tidak digabung ke dalam program RustGIS. Pola kerjanya sama dengan cara browser menjalankan perangkat GeoLibre: perintah tidak pernah menahan halaman, tetapi berjalan secara asinkron lalu "mendarat" sebagai perintah biasa.
+
+**Alur satu run di browser.**
+
+1. Pengguna membuka proyek dari arsip ZIP folder TxtInOut, lewat Open SWAT+ Project atau dengan menjatuhkan berkas `.zip` ke peta.
+2. Run SWAT+ Project menyusun proyek seperti disunting menjadi arsip tar (`web_start`).
+3. Halaman mengambil modul dari `swat/swat_wasm.wasm`, memeriksa SHA-256-nya, lalu menjalankannya di Web Worker. Peta tetap bisa dipakai, dan baris status menampilkan hari yang sudah disimulasikan serta tombol Batal.
+4. Bila run selesai, hasilnya diserahkan ke sesi (`web_complete`) dan dicatat oleh `swat.run {"landed": id}`, seperti run program di desktop.
+5. Tabel run terakhir tetap di memori halaman. Download SWAT+ Tables menyimpannya sebagai arsip tar.
+
+**Crate `rustgis-swat-run`** (kini sebagian juga dibangun untuk browser):
+
+| Modul dan fungsi | Isi |
+| --- | --- |
+| `RELEASE` | Versi engine yang dipatok (1.2.0), dipindah ke akar crate agar dipakai bersama oleh program desktop dan modul browser. `runner::RELEASE` tetap ada sebagai alias |
+| `fingerprint::Fingerprint`, `digest` | Sidik masukan, dipindah dari `run` (khusus desktop) agar run browser punya sidik yang sama untuk berkas yang sama |
+| `web::MODULE`, `MODULE_SHA256` | Alamat modul relatif terhadap halaman (`swat/swat_wasm.wasm`) dan SHA-256 berkas `swat_wasm.wasm` di dalam arsip rilis 1.2.0. Arsipnya sendiri cocok dengan SHA-256 yang diterbitkan GitHub. Keduanya dimajukan bersama `RELEASE` |
+| `web::flags` | Bendera modul: 1 tabel Parquet, 2 tabel teks, 4 `--fix-swat` |
+| `web::input_tar` | Arsip tar (ustar) berkas proyek tanpa folder. Nama lebih dari 100 bita ditolak dengan pesan |
+| `web::index` | Daftar berkas arsip tar beserta letak isinya, tanpa menyalin. Juga membaca nama panjang GNU, `path` pax, dan prefiks ustar |
+| `web::Output::read`, `table` | Membaca jawaban modul: `run.json` (versi, berhasil atau tidak, galat, catatan) dan tabel-tabelnya, disimpan di dalam arsip asalnya. Tabel harian bisa ratusan megabita, jadi tidak disalin, dan `Debug` hanya mencetak ukurannya |
+
+**Perintah dan fungsi engine** (`crates/engine/src/cmd/swat.rs`):
+
+| Perintah atau fungsi | Isi |
+| --- | --- |
+| `swat.open` | Selain folder, kini menerima arsip ZIP: `path` ke berkas `.zip` (desktop) atau `data`, isi arsip dalam base64 (cara aplikasi web membuka proyek). Di browser, `path` ditolak dengan petunjuk |
+| `read_scenario` | Penemuan berkas yang dulu ada di `read_folder`, dipisah agar dipakai bersama oleh folder dan ZIP: `file.cio`, berkas yang disebutnya, dan seterusnya sampai tidak ada nama baru. Nama dengan `..` atau jalur mutlak dilewati; batasnya 20.000 berkas dan 4 GB (1 GB di browser, karena ruang alamat WebAssembly paling besar 4 GB) |
+| `read_zip` | `file.cio` dicari di akar arsip atau di satu folder (yang paling dangkal). Dua folder TxtInOut pada kedalaman yang sama ditolak dengan nama keduanya. Sesudah penemuan, berkas lain di folder itu ikut dibaca karena SWAT+ membuka beberapa berkas dengan nama sendiri (`puddle.ops`, `transplant.plt`, `treatment.trt`). Tabel keluaran run (`.txt`, `.csv`, `.parquet`, `.out`) dan *resource fork* macOS (`__MACOSX`, `._*`) dilewati. Ukuran yang dinyatakan arsip tidak dipercaya: setiap berkas dibaca paling banyak sebesar sisa jatah |
+| `is_txtinout_zip` | Apakah sebuah ZIP berisi `file.cio`, agar ZIP yang dijatuhkan ke peta dibuka sebagai proyek SWAT+, bukan sebagai data (misalnya Shapefile terkompresi) |
+| `web_start` | Memeriksa parameter `swat.run` (format bawaan `text`, karena browser membaca tabel teks; `folder` ditolak karena tabel tetap di halaman), menyusun arsip masukan dari proyek seperti disunting, menghitung sidiknya, dan mencatat run yang menunggu. Hanya satu run pada satu waktu. Nomor run berlaku untuk seluruh sesi, sehingga jawaban untuk proyek yang sudah ditutup tidak bisa mendarat di proyek lain |
+| `web_complete` | Menyerahkan akhir run ke proyeknya: jawaban modul (beserta detik dan jumlah hari), dihentikan, atau galat. Proyek yang sudah ditutup atau dibuka ulang menolaknya |
+| `swat.run {"landed": id}` → `land_web` | Mencatat run seperti run program: nomor, mesin (`module`, versi dari `run.json`, rilis, SHA-256 modul), mode, format, berkas dan nilai yang berubah, sidik masukan, hari, detik, tabel, catatan, galat. Run yang dihentikan tidak dicatat. Run yang gagal (engine menolak proyek, atau modul tidak bisa dimuat) dicatat lalu dilaporkan sebagai galat. Hanya tabel run terakhir yang berhasil yang disimpan |
+| `web_tables` | Tabel run terakhir sebagai arsip tar dan nama berkasnya (`swat-run-0001.tar`) |
+| `swat.engine` (browser) | Alamat modul, rilis, dan SHA-256-nya |
+
+**Aplikasi** (`crates/ui-egui/src/swatweb.rs`, `apps/rustgis-web/src/swat.rs`):
+
+| Bagian | Isi |
+| --- | --- |
+| `Services::swat_run` | Layanan baru yang hanya diisi oleh aplikasi web. Di desktop kosong, sehingga `swat.run` tetap dijalankan di thread sendiri seperti tahap kedua |
+| `swatweb::start` | `swat.run` yang diminta di aplikasi (pita, pencarian perintah) diteruskan ke halaman, dan jawabannya menyatakan bahwa run sedang berjalan |
+| `swatweb::poll`, `status` | Setiap bingkai: hari dan persentase di baris status dengan tombol Batal. Bila run berakhir, run didaratkan dan hasilnya diberitahukan ("SWAT+ run 1 finished in 6.5 s: 10 tables"). Run yang dibatalkan diberitahukan sebagai pemberitahuan biasa, bukan galat |
+| `ui.swatTables` (Download SWAT+ Tables) | Mengunduh tabel run terakhir |
+| `ui.openItem` `swatProject`, pencarian perintah | Di browser, Open SWAT+ Project membuka pemilih berkas `.zip` |
+| `swat.rs` (halaman) | Skrip kecil tanpa pustaka: modul diambil dari situs, diperiksa SHA-256-nya dengan `crypto.subtle`, dikompilasi sekali per halaman (dikunci menurut alamat dan SHA-256), lalu dijalankan di Web Worker yang dibuat dari Blob. Kemajuan dikirim dari `env.swat_progress`, Batal diperiksa lima kali sedetik dan menghentikan worker seketika. Modul yang tidak ada atau berbeda SHA-256-nya menghasilkan pesan yang jelas |
+
+**Penerbitan modul.** `apps/rustgis-web/fetch-swat-wasm.sh` mengunduh arsip modul rilis yang dipatok, memeriksa SHA-256 `swat_wasm.wasm`, lalu menulis `swat/swat_wasm.wasm` ke hasil build bersama `LICENSE`, `NOTICE`, dan `SOURCE.txt` yang menunjuk sumbernya (kewajiban LGPL-2.1). Sebuah uji di `rustgis-swat-run` memastikan rilis, SHA-256, dan alamat di skrip sama dengan yang dipatok di kode. Workflow baru `web-pages.yml` (hanya di repo fork) membangun aplikasi web dengan Trunk, menambahkan modul dan *service worker*, lalu menerbitkannya ke GitHub Pages repo ini. Workflow ini butuh GitHub Pages dinyalakan dengan sumber "GitHub Actions". Penerbitan web.rustgis.app milik RustGIS asli tidak berubah.
+
+**Batas tahap ini.** Perintah yang membaca keluaran (`swat.output.*`, `swat.balance`, `swat.metrics`, `swat.chart`, `swat.map`) masih membaca folder run, jadi baru tersedia di desktop. Skrip dan asisten AI di browser belum bisa menunggu run. Hasil modul bisa berbeda dari program pada digit terakhir beberapa nilai, karena fungsi matematika WebAssembly adalah milik Rust, bukan glibc (`docs/runner.md`; toleransi K12).
+
+**Uji.**
+
+- `rustgis-swat-run`: bendera, arsip masukan dibaca kembali, checksum header, jawaban modul (berhasil dan gagal), nama panjang dan folder, serta kesamaan pin di skrip build.
+- `cmd::swat::opens_from_a_zipped_folder`: ZIP dengan folder, berkas tambahan, tabel, dan *resource fork*; berkas `.zip` lewat `path`; dua folder; tanpa `file.cio`; bukan ZIP; base64 rusak.
+- `cmd::swat::a_browser_run_is_started_finished_and_recorded`: masukan berisi nilai yang disunting, bendera, satu run pada satu waktu, mendarat, dihentikan, gagal di engine, modul tidak ada, serta proyek yang ditutup saat run berjalan.
+- `swatweb`: dengan halaman tiruan, run dimulai, kemajuan, mendarat, unduhan tabel, dan Batal. Desktop tidak menjalankan run di halaman.
+- Skrip halaman diuji di Chrome tanpa layar dengan modul 1.2.0 asli dan Ames_sub1 (46 tahun): 101 panggilan kemajuan, 210 MB tabel dalam 5,8 detik. Batal sesudah 1,5 detik menghentikan run pada hari ke-5.209 dari 16.802. SHA-256 yang salah ditolak.
+- Aplikasi web lengkap (build Trunk) di Chrome tanpa layar: ZIP Ames_sub1 dijatuhkan ke peta, Run SWAT+ Project dari pencarian perintah, baris status 27 % dengan Batal sementara peta tetap digambar, lalu "SWAT+ run 1 finished in 6.5 s: 10 tables". Batal menghentikan run kedua, dan Download SWAT+ Tables menyimpan `swat-run-0001.tar` (210 MB).
+
+#### Langkah berikutnya
+
+| Langkah | Isi |
+| --- | --- |
+| Keluaran di browser | `swat.output.*`, `swat.balance`, `swat.metrics`, `swat.chart`, dan `swat.map` membaca tabel run yang ada di halaman, bukan folder run, sehingga hasil bisa dibaca dan dipetakan di browser |
+| Proyek contoh lewat tautan | Membuka proyek contoh publik (misalnya Ames_sub1) dari alamat web, untuk demonstrasi dan pengajaran |
+| Panel hidrograf | Grafik garis di dalam aplikasi |
+
+### C.9  Catatan langkah kerja
 
 | Tanggal | Langkah | Hasil dan tempatnya |
 | --- | --- | --- |
@@ -12523,4 +12593,5 @@ Uji ujung ke ujung dengan engine sungguhan pada Osu_1hru melewati semua langkah 
 | 25 November 2026 | A1.2 pengamatan: statistik NSE, KGE, PBIAS, RSR, Spearman dan lengkung debit (`rustgis_swat_run::metrics`, dicocokkan dengan `swatcal`), perintah `swat.observed` (CSV debit atau TMA, rerata harian) dan `swat.metrics` (di latar; TMA lewat lengkung yang disesuaikan atau diberikan) (C.6) | rustgis-swatplus PR #14 |
 | 26 November 2026 | A1.2 peta dan grafik: `swat.map` (lapisan baru berisi angka run per objek, simbologi bergradasi) dan `swat.chart` (hidrograf SVG dan deret CSV, dengan pengamatan dan statistiknya); `swat.metrics` dipecah menjadi `read_series` dan `judge` yang dipakai bersama (C.6) | rustgis-swatplus PR #15 |
 | 18 Desember 2026 | A1.3: skill `swat-run-results` dan `swat-diagnose`; `swat.check` melaporkan baris *print.prt* yang terbaca sebagai objek lain (ditemukan pada Osu_1hru); salah ketik di `swat-model` dan `swat-edit` (C.7) | rustgis-swatplus PR #16 |
+| 25 Desember 2026 | A1.1 tahap ketiga: aplikasi web membuka proyek dari ZIP folder TxtInOut dan menjalankannya dengan modul `swat_wasm.wasm` 1.2.0 di Web Worker (kemajuan, Batal, pencatatan di `swat.runs`, unduhan tabel); `swat.open` membaca ZIP juga di desktop; skrip `fetch-swat-wasm.sh` dan workflow GitHub Pages untuk fork; diuji di Chrome tanpa layar dengan Ames_sub1 (C.8) | rustgis-swatplus PR #17 |
 
