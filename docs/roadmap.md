@@ -3,6 +3,9 @@
 *Dokumen perencanaan proyek, 29 Oktober 2026. Terpisah dari usulan riset MPhil, yang memakai
 sebagian tahap di sini (H0 dan H1) tetapi tidak menunggu tahap lainnya.*
 
+*Direvisi 28 Desember 2026: jalur R (prakiraan hidrologi waktu nyata) ditarik ke depan dari H6. E4,
+simpan keadaan ke berkas (sisa E2) dan E5 kini dikerjakan di jalur itu, tidak menunggu hidrolika.*
+
 ## Tujuan
 
 Satu engine, ditulis dalam Rust, yang menghitung air **dari hujan di lahan sampai muka air dan
@@ -74,7 +77,7 @@ flowchart LR
 | **V1** | Visualisasi 3D dan isometrik di RustGIS: muka air 3D di atas terain, animasi, penampang, web | RAS Mapper 3D, dan lebih | Direncanakan; fondasi 3D RustGIS sudah ada |
 | **A1** | Asisten AI RustGIS untuk SWAT+: buka, sunting, jalankan dan baca hasil model lewat chat; lalu kalibrasi, terain dan laporan (A2–A5) | — | Direncanakan; asisten dan crate SWAT+ di fork sudah ada |
 | **H5** | Kopling dua arah: air balik dan genangan kembali ke SWAT+ | — | Riset |
-| **H6** | Sistem prakiraan banjir: data waktu nyata, prakiraan hujan, asimilasi, ensembel | — | Tujuan jangka panjang |
+| **H6** | Sistem prakiraan banjir: data waktu nyata, prakiraan hujan, asimilasi, ensembel | — | Bagian hidrologinya didahulukan lewat **jalur R**; versi penuh dengan genangan tetap tujuan jangka panjang |
 
 ### H0: inti SWAT+, kecepatan, paralel
 
@@ -107,10 +110,10 @@ CI memeriksanya di setiap PR.
 | Butir | Isi | Dibutuhkan oleh |
 | --- | --- | --- |
 | **E1** API langkah | `run_with` (`run.rs`) sekarang satu loop dari hari pertama sampai terakhir. Dipecah menjadi `Simulation::new`, `step` dan `state`, sehingga simulasi bisa dihentikan, diperiksa, diubah dan dilanjutkan. Murni refaktor: hasil identik | H3, H5, H6, mode paralel |
-| **E2** Simpan dan muat keadaan (bagian memori selesai: `run_until`, `checkpoint`, `NoOutput`; simpan ke berkas menyusul sebagai fitur opsional) | Percabangan di memori (struktur `Hru`, `Channels` dan `Network` sudah `Clone`) lalu simpan ke berkas, untuk *spin-up*, *hot start* dan cabang ensembel. Uji: run yang dihentikan, disimpan, dimuat dan dilanjutkan identik dengan run tanpa henti | H4 (kondisi awal), H6 |
+| **E2** Simpan dan muat keadaan (bagian memori selesai: `run_until`, `checkpoint`, `NoOutput`; simpan ke berkas di jalur R, langkah R2) | Percabangan di memori (struktur `Hru`, `Channels` dan `Network` sudah `Clone`) lalu simpan ke berkas, untuk *spin-up*, *hot start* dan cabang ensembel. Uji: run yang dihentikan, disimpan, dimuat dan dilanjutkan identik dengan run tanpa henti | Jalur R, H4 (kondisi awal), H6 |
 | **E3** Titik kopling | Ruas yang ditandai menyerahkan aliran masuk dan lateral ke hidrolika, lalu menerima aliran keluarnya sebagai pengganti routing SWAT-DEG. Uji: kopling "lewat" (yang mengembalikan routing SWAT-DEG sendiri) identik dengan run tanpa kopling | H3, H4, H5 |
-| **E4** Masukan dari memori | Cuaca (misalnya hujan GSMaP per subDAS) dan peta lahan dimasukkan ke simulasi yang sedang berjalan, tidak hanya dari berkas. Uji: masukan dari memori yang sama dengan berkas memberi hasil identik | H6 |
-| **E5** Koreksi sub-harian | Mode per jam sudah identik dengan SWAT+ (`Ps_hourly`), tetapi mewarisi kebiasaannya (`docs/subdaily.md`): `channel_sd_subday` berisi volume per langkah walau berlabel m³/s, hidrograf routing unit Green-Ampt milik HRU terakhir, QUAL2E sekali sehari. Dikoreksi di `--fix-swat` dan dicatat di `docs/swat-fixes.md` | H3 per jam, H6 |
+| **E4** Masukan dari memori (jalur R, langkah R1) | Cuaca (misalnya hujan GSMaP per subDAS) dan peta lahan dimasukkan ke simulasi yang sedang berjalan, tidak hanya dari berkas. Uji: masukan dari memori yang sama dengan berkas memberi hasil identik | Jalur R, H6 |
+| **E5** Koreksi sub-harian (jalur R, langkah R3) | Mode per jam sudah identik dengan SWAT+ (`Ps_hourly`), tetapi mewarisi kebiasaannya (`docs/subdaily.md`): `channel_sd_subday` berisi volume per langkah walau berlabel m³/s, hidrograf routing unit Green-Ampt milik HRU terakhir, QUAL2E sekali sehari. Dikoreksi di `--fix-swat` dan dicatat di `docs/swat-fixes.md` | Jalur R, H3 per jam, H6 |
 
 Engine tidak memakai keadaan global (tidak ada `static mut`) dan data proyek hanya dibaca, sehingga
 banyak simulasi bisa berjalan bersamaan untuk ensembel tanpa revisi.
@@ -516,7 +519,16 @@ terpisah dan diberi tanda jelas.
 ### H6: sistem prakiraan banjir
 
 Model yang terverifikasi baru satu bagian dari sistem prakiraan. Kesalahan terbesar dalam
-prakiraan banjir biasanya berasal dari prakiraan hujan, bukan dari modelnya. H6 menambahkan:
+prakiraan banjir biasanya berasal dari prakiraan hujan, bukan dari modelnya.
+
+H6 dibangun dalam dua tingkat:
+
+- **Tingkat 1, hidrologi (jalur R, didahulukan):** debit dan kedalaman per saluran dari SWAT+ dengan
+  hujan waktu nyata. Tidak memerlukan H2–H4.
+- **Tingkat 2, hidrologi dan hidrolika (F7):** ditambah muka air tak tunak (H3), peta genangan (H4),
+  asimilasi, dan ensembel.
+
+Komponen lengkapnya:
 
 | Komponen | Isinya |
 | --- | --- |
@@ -530,7 +542,8 @@ prakiraan banjir biasanya berasal dari prakiraan hujan, bukan dari modelnya. H6 
 
 Syarat dan urutannya:
 
-1. **Langkah waktu per jam**: mode sub-harian SWAT+ dan hidrolika tak tunak (H3).
+1. **Langkah waktu per jam atau lebih halus**: mode sub-harian SWAT+ (E5) untuk tingkat 1, ditambah
+   hidrolika tak tunak (H3) untuk tingkat 2.
 2. **Verifikasi pada banjir historis** dengan hujan terukur (simulasi).
 3. **Uji ulang prakiraan (*hindcast*)** dengan arsip prakiraan hujan. Hasilnya: tingkat keberhasilan,
    peringatan palsu, dan waktu tenggang yang realistis per DAS. DAS kecil dan curam memberi waktu
@@ -564,6 +577,70 @@ berbantuan AI) di F2 dikerjakan lewat jalur ini.
 Sisa F1 (`swat.run` di RustGIS-SwatPlus; GSMaP ke `pcp` sudah ada sebagai `scripts/gsmap-to-pcp.py`) dan F2 lainnya berjalan sesudah atau
 di sela jalur M.
 
+## Jalur R: prakiraan hidrologi waktu nyata (didahulukan)
+
+Jalur ini menghubungkan basis data hujan dan TMA waktu nyata milik instansi pengelola sumber daya
+air dengan engine. Ia ditarik ke depan karena tiga butir engine yang dibutuhkannya (E4, sisa E2, E5)
+tidak bergantung pada hidrolika, dan karena data TMA yang terkumpul juga dibutuhkan untuk kalibrasi.
+
+**Prinsip: peringatan tidak bergantung pada model.** Dua jalur memakai basis data yang sama:
+
+```mermaid
+flowchart LR
+  SRC[Pos hujan dan TMA, BMKG, GSMaP] --> DB[(Basis data waktu nyata)]
+  DB --> AMB[Cek ambang hujan dan TMA di pos] --> WARN[Peringatan oleh instansi berwenang]
+  DB -- E4 --> SIM[swatplus-rust per siklus] --> FC[Prakiraan eksperimental]
+  FC -. setelah lolos hindcast .-> WARN
+```
+
+- **Peringatan berbasis ambang** adalah aplikasi instansi, di luar repo ini. Ia berjalan sendiri dan
+  tetap bekerja saat model gagal, terlambat, atau dimatikan.
+- **Prakiraan model** tampil sebagai *eksperimental* sampai lolos uji *hindcast* (R5).
+
+| Langkah | Isi | Repo | Uji | Status |
+| --- | --- | --- | --- | --- |
+| **R0** | Kontrak data: bentuk deret waktu nyata yang dibaca engine (di bawah), dengan data tiruan sebagai contoh | E | Pembaca menolak satuan, waktu dan tanda mutu yang tidak sah | direncanakan |
+| **R1** | **E4**: hujan (lalu iklim lain) dari memori ke simulasi yang sedang berjalan | E | Masukan dari memori identik dengan masukan dari berkas; mode asli tidak berubah di 37 skenario | direncanakan |
+| **R2** | **Sisa E2**: keadaan ke berkas dan kembali, berversi dan dengan sidik proyek | E | Simpan, matikan, muat, lanjut: identik dengan run tanpa henti; berkas dari proyek atau versi lain ditolak | direncanakan |
+| **R3** | **E5**: koreksi sub-harian di `--fix-swat` | E | Neraca massa per langkah; jumlah langkah sama dengan total harian; dicatat di `docs/swat-fixes.md` | direncanakan |
+| **R4** | Siklus prakiraan: ambil data, perbarui hari berjalan, jalankan ke depan, arsipkan; tampilan peta dan hidrograf di RustGIS-SwatPlus | E, G | Siklus dengan data terlambat, kosong atau rusak tetap selesai dan menandai mutunya | direncanakan |
+| **R5** | *Hindcast* pada kejadian banjir historis di DAS percontohan | E, Python | Tingkat keberhasilan, peringatan palsu, dan waktu tenggang, dibandingkan dengan peringatan ambang saja | perlu data |
+
+R0 dan R1 dikerjakan lebih dulu. R2 dan R3 bebas satu sama lain. R4 memerlukan R1 dan R2; R5
+memerlukan R3, R4, dan data TMA.
+
+**Siklus di dalam satu hari.** Satu `Simulation::step` adalah satu hari penuh, juga di mode
+sub-harian, sehingga engine tidak bisa berhenti di tengah hari. Pembaruan per 15–60 menit karena itu
+dikerjakan dengan mengulang hari berjalan:
+
+1. Simpan keadaan pada akhir hari kemarin (`checkpoint`, atau berkas dari R2).
+2. Setiap siklus, mulai dari salinan keadaan itu. Langkah yang sudah lewat hari ini diisi hujan
+   terukur, sisanya hujan prakiraan.
+3. Jalankan hari ini dan beberapa hari ke depan, lalu buang salinannya.
+4. Setelah hari berganti dan datanya lengkap, jalankan hari itu sekali dengan hujan terukur dan
+   simpan sebagai keadaan baru.
+
+Data yang datang terlambat cukup mengulang dari keadaan harian yang lebih lama. Batas hari simulasi
+harus dinyatakan (UTC atau WIB), sama dengan data iklim proyeknya.
+
+**Kontrak data (R0).** Per pos dan per langkah: kode pos, waktu akhir langkah dalam UTC, panjang
+langkah (10–15 menit), nilai, satuan (mm per langkah untuk hujan, m untuk TMA), tanda mutu (baik,
+diragukan, kosong, diisi), dan asal data (pos, radar, satelit, prakiraan). Nilai kosong tidak boleh
+dibaca sebagai nol. Untuk TMA, nol papan duga dan datumnya ikut dicatat.
+
+**Batas yang diketahui:**
+
+- DAS kecil dan curam hanya memberi waktu tenggang beberapa jam. Di sana pos hujan di hulu dan
+  peringatan ambang lebih menentukan daripada model.
+- Kedalaman saluran dari `channel_hyd` memakai penampang trapesium. Ia baru bisa dibandingkan dengan
+  TMA pos setelah ada penampang survei (H1) atau lengkung debit.
+- Taksiran hujan radar dan satelit perlu dikoreksi dengan pos hujan sebelum dipakai (Lampiran A nota
+  desain).
+
+**Belum diputuskan:** DAS percontohan, antara Batang Hari (waktu tenggang lebih panjang) dan Pessel
+(DAS pesisir, waktu tenggang kemungkinan pendek). Model SWAT+ keduanya sudah ada. Data instansi tidak
+masuk repositori; hanya angka ringkasan, dan izin pemakaiannya untuk riset dinyatakan tertulis.
+
 ## Fase pengerjaan
 
 Tahap H, T, V dan E di atas disusun menurut isinya. Bagian ini menyusunnya menurut **urutan kerja**:
@@ -580,14 +657,13 @@ flowchart TD
     A1[A1 asisten AI untuk SWAT+]
   end
   subgraph F2
-    E2[E2 simpan dan muat keadaan]
+    E2[E2 percabangan keadaan di memori]
     LU[H0 lu_change]
     RC[H1 kurva rating dari survei]
     DAT[T1.1 datum, mosaik] --> SURF[T1.3 permukaan dari data ukur + DEM]
   end
   subgraph F3
     E3[E3 titik kopling]
-    E5[E5 koreksi sub-harian]
     H2[H2 aliran tunak 1D]
     XS[penampang di layar, penyunting terain] --> BAT[T1.4–T1.5 batimetri, garis, struktur]
   end
@@ -603,12 +679,27 @@ flowchart TD
     SCN[T1.6–T1.8 model 3D, skenario, ensembel terain]
     RAIN[V1 hujan realistis, video, web]
   end
+  subgraph R["Jalur R (didahulukan)"]
+    E4[R1: E4 masukan dari memori]
+    E2F[R2: E2 keadaan ke berkas]
+    E5[R3: E5 koreksi sub-harian]
+    R4[R4 siklus prakiraan] --> R5[R5 hindcast hidrologi]
+    E4 --> R4
+    E2F --> R4
+    E5 --> R5
+  end
   subgraph F7
-    E4[E4 masukan dari memori] --> H6[H6 prakiraan]
+    H6[H6 prakiraan dengan hidrolika]
   end
   F8[F8 H5 kopling dua arah]
   F9[F9 uji coba bersama instansi]
   E1 --> E2
+  E2 --> E2F
+  E1 --> E4
+  HYD --> R4
+  GS --> R4
+  R5 --> H6
+  R5 --> F9
   E1 --> A1
   A1 --> A2[F2 A2 kalibrasi berbantuan AI]
   PAR --> A2
@@ -629,7 +720,6 @@ flowchart TD
   H4 --> SCN
   W3D --> RAIN
   PAR --> H6
-  GS --> H6
   LU --> H6
   SCN --> H6
   H4 --> F8
@@ -640,17 +730,19 @@ flowchart TD
 | --- | --- | --- | --- | --- |
 | **F0** | Merge PR #4 (optimasi) dan #5 (roadmap); rilis 1.0.4 | E | — | Engine ±10% lebih cepat, identik |
 | **F1** | (a) **E1 API langkah**, refaktor identik; (b) H0 mode paralel `--fix-swat`, dibangun di atas E1; (c) H1 tabel `channel_hyd_*`; (d) T1.0 geometri ber-Z dan M; (e) hujan GSMaP: pembaca, peta mode ilmiah, rata-rata per subDAS; (f) A1.0–A1.4 asisten AI untuk SWAT+: sinkronisasi fork, engine dijalankan sebagai program atau modul WASM, perintah `swat.*`, skill, mode rahasia | E, E, E, G, G, G | b setelah a; c, d, e bebas; f bebas (kemajuan dan pembatalan run setelah a) | Engine yang bisa dijalankan per langkah; kalibrasi jauh lebih cepat (dipakai MPhil); kedalaman dan kecepatan per saluran; RustGIS membaca data ukur ber-Z; peta hujan waktu nyata Indonesia; model SWAT+ bisa dibuka, disunting, dijalankan dan dibaca lewat chat |
-| **F2** | (a) **E2 simpan dan muat keadaan**; (b) H0 `lu_change` dan `scen_lu.dtl`, diverifikasi terhadap SWAT+; (c) H1 kurva rating dari penampang survei; (d) T1.1 datum tinggi, mosaik DEMNAS; (e) T1.3 permukaan dari data ukur (CSV, shapefile/GeoPackage ber-Z, LandXML, DXF dengan label elevasi) dipadukan dengan DEM; (f) A2 kalibrasi berbantuan AI | E, E, E, G, G, G | F1a → a; F1c → c; F1d → d, e; F1b, F1f → f | *Hot start* dan *spin-up*; simulasi perubahan lahan; lengkung debit hidrolis di pos AWLR; DEM terkoreksi survei. **Naskah:** pemaduan data ukur dan DEM |
-| **F3** | (a) **E3 titik kopling**, dengan uji kopling "lewat"; (b) **E5 koreksi sub-harian** di `--fix-swat`; (c) H2 aliran tunak 1D; (d) alat penampang di layar dan penyunting terain; (e) T1.4–T1.5 batimetri berparameter, garis patah, bukaan struktur | E, E, E, G, G | F1a → a; F2c, F2e → c, e | Engine siap dikopling; muka air banjir rencana Q25–Q100, tinggi jagaan tanggul; pembandingan dengan HEC-RAS *steady* |
-| **F4** | (a) H3 Saint-Venant Preissmann, bangunan, kopling satu arah lewat E3, kondisi awal dari SWAT+; (b) V1 kamera isometrik dan animasi waktu (hasil 1D dan neraca air SWAT+) | E, G | F3a, F3b, F3c; fondasi 3D RustGIS | Hidrograf dan air balik di titik tinjau; animasi neraca air dan muka air 1D. **Naskah:** kopling SWAT+ dengan hidrolika 1D |
+| **F2** | (a) **E2 percabangan keadaan di memori** (selesai; simpan ke berkas di R2); (b) H0 `lu_change` dan `scen_lu.dtl`, diverifikasi terhadap SWAT+; (c) H1 kurva rating dari penampang survei; (d) T1.1 datum tinggi, mosaik DEMNAS; (e) T1.3 permukaan dari data ukur (CSV, shapefile/GeoPackage ber-Z, LandXML, DXF dengan label elevasi) dipadukan dengan DEM; (f) A2 kalibrasi berbantuan AI | E, E, E, G, G, G | F1a → a; F1c → c; F1d → d, e; F1b, F1f → f | *Hot start* dan *spin-up*; simulasi perubahan lahan; lengkung debit hidrolis di pos AWLR; DEM terkoreksi survei. **Naskah:** pemaduan data ukur dan DEM |
+| **F3** | (a) **E3 titik kopling**, dengan uji kopling "lewat"; (b) E5 koreksi sub-harian, dipindah ke R3; (c) H2 aliran tunak 1D; (d) alat penampang di layar dan penyunting terain; (e) T1.4–T1.5 batimetri berparameter, garis patah, bukaan struktur | E, E, E, G, G | F1a → a; F2c, F2e → c, e | Engine siap dikopling; muka air banjir rencana Q25–Q100, tinggi jagaan tanggul; pembandingan dengan HEC-RAS *steady* |
+| **F4** | (a) H3 Saint-Venant Preissmann, bangunan, kopling satu arah lewat E3, kondisi awal dari SWAT+; (b) V1 kamera isometrik dan animasi waktu (hasil 1D dan neraca air SWAT+) | E, G | F3a, R3, F3c; fondasi 3D RustGIS | Hidrograf dan air balik di titik tinjau; animasi neraca air dan muka air 1D. **Naskah:** kopling SWAT+ dengan hidrolika 1D |
 | **F5** | (a) T1.2 DSM→DTM dan T1.9 subgrid; (b) H4 inersia lokal paralel, kondisi awal dari keadaan SWAT+ (E2), *spin-up*, tracer asal air, neraca massa per sumber, peta jujur, keluaran ala RAS Mapper; (c) keluaran engine: volume saluran pada tanggal mulai dan perubahan dasar alur SWAT-DEG; (d) V1 permukaan air 3D, partikel kecepatan, ekspor GeoTIFF dan video | G, E, E, G | F3e, F4a, F4b, F2a | Peta genangan, waktu tiba, lama dan bahaya; uji *benchmark* Environment Agency. **Naskah:** genangan 2D dengan pelacak asal air |
 | **F6** | (a) T1.6 model 3D desain (SketchUp/KMZ, IFC), T1.7 skenario terain berversi, T1.8 perubahan dasar dari SWAT-DEG dan ensembel terain; (b) H4 persamaan air dangkal penuh, GPU opsional; (c) V1 hujan realistis, jalur kamera, tampilan web WASM | G, E, G | F5 | Perbandingan desain (kolam retensi, tanggul) dengan genangan dan volume pekerjaan tanah; peta peluang genangan |
-| **F7** | (a) **E4 masukan dari memori**; (b) H6: langkah waktu per jam, data waktu nyata, asimilasi, ensembel hujan, *hindcast* banjir historis | E, E+G | F1b, F1e, F2a, F2b, F3b, F5b, F6a | Prakiraan berpeluang dengan waktu tenggang terukur per DAS. **Naskah:** *hindcast* |
+| **F7** | (a) E4 masukan dari memori, dipindah ke R1; (b) H6 tingkat 2: hidrolika dan genangan di siklus prakiraan, asimilasi, ensembel hujan, *hindcast* genangan | E, E+G | Jalur R, F1b, F2b, F5b, F6a | Prakiraan berpeluang dengan waktu tenggang terukur per DAS. **Naskah:** *hindcast* |
 | **F8** | H5 kopling dua arah (riset), lewat E3 | E | F5b | Air balik dan genangan memengaruhi SWAT+ |
-| **F9** | Uji coba bersama instansi di satu DAS | — | F7 | Alat pendukung keputusan, bukan peringatan resmi |
+| **F9** | Uji coba bersama instansi di satu DAS: tahap 1 prakiraan hidrologi, tahap 2 dengan genangan | — | R5 (tahap 1), F7 (tahap 2) | Alat pendukung keputusan, bukan peringatan resmi |
 
 **Catatan urutan:**
 
+- **Jalur R berjalan di samping F1–F6**, seperti jalur M. Nomor fase tidak diubah; butir yang pindah
+  ditandai di tabel. Bila berebut waktu, jalur M (riset MPhil) tetap lebih dulu.
 - **E1 (API langkah) dikerjakan pertama di engine.** Ia membuka mode paralel, simpan-muat keadaan,
   kopling dan prakiraan, dan paling aman dikerjakan sekarang, selagi validasi menjaga setiap nilai.
   Mode paralel dibangun di atasnya agar dua refaktor besar tidak bertabrakan di `run.rs`.
@@ -708,6 +800,9 @@ Usulan riset MPhil (kalibrasi berbasis TMA dengan optimasi berbasis AI) memakai 
 dan paralel), **H1** (kedalaman air saluran) dan **jalur M** (kalibrasi; cakupan MPhil: engine paralel dan uji
 sintetis, data nyata di tahap lanjutan). Riset itu tidak bergantung pada H2–H5, jadi jadwalnya tidak ikut terhambat. Sebaliknya, lengkung debit dan penampang hasil lapangan riset
 menjadi bahan uji H1 dan H2.
+
+Jalur R dan riset MPhil memerlukan data yang sama, yaitu TMA. Karena itu TMA didahulukan dalam
+permintaan data ke instansi. Riset MPhil tidak menunggu jalur R.
 
 ## Rujukan awal
 

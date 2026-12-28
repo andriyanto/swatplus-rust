@@ -29,9 +29,9 @@ Format: produk lama (sampai Desember 2021) berupa biner *float* 4 byte *little-e
 
 | Kegunaan | Tahap roadmap | Produk yang dipakai |
 | --- | --- | --- |
-| Masukan prakiraan banjir: hujan yang baru turun dimasukkan ke model untuk memprakirakan debit dan genangan beberapa jam sampai hari ke depan | H6 (F7) | GSMaP_NOW, Gauge_NOW |
+| Masukan prakiraan banjir: hujan yang baru turun dimasukkan ke model untuk memprakirakan debit dan genangan beberapa jam sampai hari ke depan | jalur R, lalu H6 (F7) | GSMaP_NOW, Gauge_NOW |
 | Peta hujan waktu nyata wilayah Indonesia di RustGIS, mode ilmiah (kelas intensitas BMKG, akumulasi 3/6/24 jam) dan mode realistis | V1 (F1 mode ilmiah, F6 mode realistis) | GSMaP_NOW |
-| Hujan rata-rata per subDAS sebagai masukan SWAT+ (alat `zonal_means` RustGIS) | F1, F7 | semua |
+| Hujan rata-rata per subDAS sebagai masukan SWAT+ (alat `zonal_means` RustGIS) | F1, jalur R, F7 | semua |
 | Pelengkap pos hujan untuk kalibrasi di subDAS tanpa pos | riset MPhil (opsional) | arsip GSMaP_MVK / Gauge |
 
 ### A.4  Kapan belum diperlukan
@@ -70,7 +70,7 @@ Karena itu pendaftaran akun dilakukan lebih awal (prosesnya beberapa hari), teta
 | 3 | Peta hujan mode ilmiah di RustGIS: kelas intensitas BMKG, akumulasi 3/6/24 jam | langkah 1–2 |
 | 4 | Hujan rata-rata per subDAS dan penulisan berkas `pcp` SWAT+ | langkah 1–2 |
 | 5 | Perbandingan GSMaP terhadap pos hujan di DAS uji (Batang Hari, Pessel) | data pos hujan |
-| 6 | Masukan waktu nyata ke engine (E4) dan prakiraan (H6) | E1–E4, F7 |
+| 6 | Masukan waktu nyata ke engine (E4) dan siklus prakiraan hidrologi, lalu H6 dengan hidrolika | jalur R (R1–R4), lalu F7 |
 
 ### A.9  Sumber
 
