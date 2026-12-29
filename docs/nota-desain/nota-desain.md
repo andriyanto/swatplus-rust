@@ -12043,9 +12043,9 @@ Format: produk lama (sampai Desember 2021) berupa biner *float* 4 byte *little-e
 
 | Kegunaan | Tahap roadmap | Produk yang dipakai |
 | --- | --- | --- |
-| Masukan prakiraan banjir: hujan yang baru turun dimasukkan ke model untuk memprakirakan debit dan genangan beberapa jam sampai hari ke depan | H6 (F7) | GSMaP_NOW, Gauge_NOW |
+| Masukan prakiraan banjir: hujan yang baru turun dimasukkan ke model untuk memprakirakan debit dan genangan beberapa jam sampai hari ke depan | jalur R, lalu H6 (F7) | GSMaP_NOW, Gauge_NOW |
 | Peta hujan waktu nyata wilayah Indonesia di RustGIS, mode ilmiah (kelas intensitas BMKG, akumulasi 3/6/24 jam) dan mode realistis | V1 (F1 mode ilmiah, F6 mode realistis) | GSMaP_NOW |
-| Hujan rata-rata per subDAS sebagai masukan SWAT+ (alat `zonal_means` RustGIS) | F1, F7 | semua |
+| Hujan rata-rata per subDAS sebagai masukan SWAT+ (alat `zonal_means` RustGIS) | F1, jalur R, F7 | semua |
 | Pelengkap pos hujan untuk kalibrasi di subDAS tanpa pos | riset MPhil (opsional) | arsip GSMaP_MVK / Gauge |
 
 ### A.4  Kapan belum diperlukan
@@ -12084,7 +12084,7 @@ Karena itu pendaftaran akun dilakukan lebih awal (prosesnya beberapa hari), teta
 | 3 | Peta hujan mode ilmiah di RustGIS: kelas intensitas BMKG, akumulasi 3/6/24 jam | langkah 1–2 |
 | 4 | Hujan rata-rata per subDAS dan penulisan berkas `pcp` SWAT+ | langkah 1–2 |
 | 5 | Perbandingan GSMaP terhadap pos hujan di DAS uji (Batang Hari, Pessel) | data pos hujan |
-| 6 | Masukan waktu nyata ke engine (E4) dan prakiraan (H6) | E1–E4, F7 |
+| 6 | Masukan waktu nyata ke engine (E4) dan siklus prakiraan hidrologi, lalu H6 dengan hidrolika | jalur R (R1–R4), lalu F7 |
 
 ### A.9  Sumber
 
@@ -12261,6 +12261,7 @@ Kedua proyek memakai akuifer bawaan editor. Akuifer dangkal (Batanghari 42, Pess
 | 24 November 2026 | Pemeriksaan neraca air akuifer (`swatcal.aquifers`): akuifer dangkal seimbang, akuifer dalam terus terisi dan airnya hilang dari sungai | B.7.5, `docs/spinup.md` |
 | 24 November 2026 | Bab 1–17 diperbarui ke versi 1.1: `Simulation` dan method-nya, `batch.rs`, `aunif_skip`, `hru_wave` (Bab 5); `Calibration` (Bab 3); pembaca byte (Bab 4); `cal_conditions`/`calibrate_aquifers` dengan kalibrasi dari memori (Bab 7, 14); `Arc<PlantDb>` dan `Saved` per HRU (Bab 8); gelombang HRU, rencana routing per sub-DAS, `ChanCfg`/`Carry`/`AirLags`, `rating_curve`, `manning_depth`, `channel_hyd` (Bab 12); `list_real4` 1.0.3 dan `channel_hyd_day.txt` (Bab 15); opsi `run` baru dan perintah `batch` (Bab 16); koreksi F20–F22, validasi 1.0.3 dan 1.1, mode paralel (Bab 17) | PR #25; nota dibangun ulang (`scripts/build-nota-desain.sh`) |
 | 24 November 2026 | Rilis 1.2.0: kalibrasi di tengah run, `batch --shared-spinup`, studi spin-up dan neraca akuifer, nota desain 1.2; run setia tidak berubah | PR #26, #27; judul nota menjadi 1.2; Zenodo 10.5281/zenodo.24480818 |
+| 28 Desember 2026 | Revisi peta jalan: **jalur R** (prakiraan hidrologi waktu nyata, R0–R5) ditarik ke depan dari H6; E4, simpan keadaan ke berkas (sisa E2) dan E5 dipindah ke jalur itu; siklus di dalam satu hari dan kontrak data waktu nyata; peringatan ambang dipisah dari model. Engine tidak berubah | `docs/roadmap.md`, Lampiran A (A.3, A.8) |
 
 ## Lampiran C  RustGIS-SwatPlus: model SWAT+ di GIS dan asisten AI
 
